@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8"/>
+    <title>Spring Boot STOMP Chat Demo</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <!-- SockJS & StompJS CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs@2.3.3/lib/stomp.min.js"></script>
+    <style>
+        :root {
+            --bg: #0b1020;
+            --panel: #10182b;
+            --accent: #6ea8fe;
+            --ok: #3fe1b2;
+            --bad: #ff758f;
+            --text: #d6e2ff;
+            --muted: #93a4c3;
+            --chip: #1d2540;
+            --chip2: #223058;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+            background: radial-gradient(1200px 800px at 10% 10%, #0f1a36, var(--bg));
+            color: var(--text);
+        }
+
+        .container {
+            max-width: 980px;
+            margin: 40px auto;
+            padding: 16px;
+        }
+
+        .card {
+            background: linear-gradient(135deg, var(--panel), #0f1730);
+            border: 1px solid #1b2a4b;
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, .35);
+        }
+
+        h1 {
+            margin: 0 0 10px;
+            font-weight: 700;
+            letter-spacing: .2px;
+        }
+
+        p.desc {
+            margin: 6px 0 16px;
+            color: var(--muted);
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1.2fr .8fr;
+            gap: 16px;
+        }
+
+        .panel {
+            background: rgba(255, 255, 255, .02);
+            border: 1px solid #1b2a4b;
+            border-radius: 12px;
+            padding: 14px;
+        }
+
+        label {
+            display: block;
+            font-size: 12px;
+            color: var(--muted);
+            margin-bottom: 6px;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 10px 12px;
+            background: #0a1226;
+            border: 1px solid #1b2a4b;
+            border-radius: 10px;
+            color: var(--text);
+            outline: none;
+            transition: border .2s;
+        }
+
+        input:focus {
+            border-color: var(--accent);
+        }
+
+        .row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 14px;
+            border-radius: 10px;
+            border: 1px solid #28406e;
+            background: linear-gradient(180deg, #1a2d55, #142348);
+            color: #e8f1ff;
+            cursor: pointer;
+            user-select: none;
+            transition: transform .02s, opacity .2s, background .2s, border .2s;
+        }
+
+        .btn:hover {
+            opacity: .95;
+        }
+
+        .btn:active {
+            transform: translateY(1px);
+        }
+
+        .btn.ok {
+            background: linear-gradient(180deg, #1e6e59, #165544);
+            border-color: #24745d;
+        }
+
+        .btn.bad {
+            background: linear-gradient(180deg, #7c2f3a, #5e2230);
+            border-color: #8b3a47;
+        }
+
+        .btn.ghost {
+            background: transparent;
+            border-color: #2a3f6b;
+        }
+
+        .toolbar {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .status {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 12px;
+            background: var(--chip);
+            border: 1px solid #22335a;
+            border-radius: 999px;
+            font-size: 13px;
+            color: var(--text);
+        }
+
+        .dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 99px;
+            background: #7a8db6;
+        }
+
+        .dot.ok {
+            background: var(--ok);
+            box-shadow: 0 0 10px rgba(63, 225, 178, .5);
+        }
+
+        .dot.bad {
+            background: var(--bad);
+            box-shadow: 0 0 10px rgba(255, 117, 143, .5);
+        }
+
+        .mono {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+            color: #a6c1ff;
+        }
+
+        .log {
+            height: 380px;
+            overflow: auto;
+            background: #0a1226;
+            border: 1px solid #1b2a4b;
+            border-radius: 12px;
+            padding: 10px;
+        }
+
+        .msg {
+            padding: 8px 10px;
+            margin: 6px 0;
+            border-radius: 8px;
+            background: var(--chip2);
+            border: 1px solid #2a3f6b;
+        }
+
+        .msg.me {
+            background: #1d3b60;
+            border-color: #2b5b9a;
+        }
+
+        .msg .meta {
+            font-size: 11px;
+            color: #9fb0d3;
+            margin-bottom: 4px;
+        }
+
+        .msg .body {
+            white-space: pre-wrap;
+        }
+
+        .tips {
+            font-size: 12px;
+            color: var(--muted);
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: #223058;
+            border: 1px solid #2f4b84;
+            color: #b9cdf8;
+            font-size: 11px;
+        }
+
+        .hr {
+            height: 1px;
+            background: #1b2a4b;
+            margin: 10px 0 14px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="card">
+        <h1>WebSocket STOMP 데모 (Spring Boot 호환)</h1>
+        <p class="desc">/ws-stomp 엔드포인트로 STOMP 연결을 맺고, <span class="mono">/pub</span> 경로로 메시지를 발행하고 <span class="mono">/sub</span>
+            경로를 구독합니다.</p>
+
+        <!-- 연결 상태 & 컨트롤 -->
+        <div class="panel" style="margin-bottom:14px;">
+            <div class="toolbar" style="justify-content: space-between; align-items: center;">
+                <div class="status" id="connStatus"><span class="dot" id="connDot"></span>연결 상태: <span id="connText">DISCONNECTED</span>
+                </div>
+                <div class="toolbar">
+                    <button class="btn" id="btnConnect">연결</button>
+                    <button class="btn bad" id="btnDisconnect" disabled>연결 해제</button>
+                </div>
+            </div>
+            <div class="hr"></div>
+            <div class="row">
+                <div>
+                    <label>WebSocket 엔드포인트 (서버)</label>
+                    <input id="endpoint" value="/ws-stomp"/>
+                </div>
+                <div>
+                    <label>하트비트(ms) (클라이언트→서버 / 서버→클라이언트)</label>
+                    <input id="heartbeat" value="10000/10000"/>
+                </div>
+            </div>
+            <div style="margin-top:10px;" class="row">
+                <div>
+                    <label>재연결 최대 시도(백오프 포함)</label>
+                    <input id="retries" value="10"/>
+                </div>
+                <div>
+                    <label>로그 레벨</label>
+                    <select id="logLevel">
+                        <option value="info" selected>info</option>
+                        <option value="debug">debug</option>
+                        <option value="silent">silent</option>
+                    </select>
+                </div>
+            </div>
+            <div style="margin-top:10px" class="tips">
+                예: 엔드포인트는 기본값 <span class="mono">/ws-stomp</span>, 하트비트는 <span class="mono">10000/10000</span> (10초 간격)
+                권장입니다.
+            </div>
+        </div>
+
+        <div class="grid">
+            <!-- 좌측: 구독 & 보내기 -->
+            <div class="panel">
+                <h3 style="margin:0 0 10px;">구독/발행</h3>
+                <div class="row">
+                    <div>
+                        <label>채팅방 ID (roomId)</label>
+                        <input id="roomId" value="1"/>
+                    </div>
+                    <div>
+                        <label>나의 닉네임 (sender)</label>
+                        <input id="sender" value="userA"/>
+                    </div>
+                </div>
+
+                <div style="margin-top:10px" class="toolbar">
+                    <button class="btn" id="btnSubscribe" disabled>구독 시작</button>
+                    <button class="btn ghost" id="btnUnsubscribe" disabled>구독 해제</button>
+                    <span class="badge" id="subBadge">미구독</span>
+                </div>
+
+                <div class="hr"></div>
+
+                <label>메시지</label>
+                <textarea id="message" rows="4"
+                          style="width:100%; padding:10px; background:#0a1226; border:1px solid #1b2a4b; border-radius:10px; color:var(--text);"></textarea>
+                <div class="toolbar" style="margin-top:10px;">
+                    <button class="btn ok" id="btnSend" disabled>메시지 보내기</button>
+                    <button class="btn ghost" id="btnSendSample" disabled>샘플 보내기</button>
+                </div>
+
+                <div class="hr"></div>
+                <div class="tips">
+                    발행 경로: <span class="mono">/pub/chat.send</span><br/>
+                    구독 경로: <span class="mono">/sub/chat/room/{roomId}</span>
+                </div>
+            </div>
+
+            <!-- 우측: 로그 -->
+            <div class="panel">
+                <h3 style="margin:0 0 10px;">수신 로그</h3>
+                <div id="log" class="log"></div>
+                <div class="toolbar" style="margin-top:10px;">
+                    <button class="btn ghost" id="btnClear">로그 지우기</button>
+                    <span class="tips">서버에서 수신한 메시지는 위 영역에 누적됩니다.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        // ===== 상태 =====
+        let stompClient = null;
+        let connected = false;
+        let subscription = null;
+        let retryCount = 0;
+        let maxRetries = 10;
+        let subDestination = null; // "/sub/chat/room/{roomId}"
+        let pubDestination = "/pub/chat.send";
+
+        // ===== 유틸 =====
+        const $ = (id) => document.getElementById(id);
+        const logBox = $("log");
+        const connText = $("connText");
+        const connDot = $("connDot");
+        const subBadge = $("subBadge");
+
+        const setConnState = (isConnected) => {
+            connected = isConnected;
+            connText.textContent = isConnected ? "CONNECTED" : "DISCONNECTED";
+            connDot.className = "dot " + (isConnected ? "ok" : "bad");
+            $("btnConnect").disabled = isConnected;
+            $("btnDisconnect").disabled = !isConnected;
+            $("btnSubscribe").disabled = !isConnected;
+            $("btnUnsubscribe").disabled = !isConnected || !subscription;
+            $("btnSend").disabled = !isConnected;
+            $("btnSendSample").disabled = !isConnected;
+        };
+
+        const setSubState = (isSubscribed) => {
+            subBadge.textContent = isSubscribed ? "구독 중" : "미구독";
+            subBadge.style.background = isSubscribed ? "#1c3a62" : "#223058";
+            $("btnUnsubscribe").disabled = !connected || !isSubscribed;
+        };
+
+        const addLog = (obj, mine = false) => {
+            const li = document.createElement("div");
+            li.className = "msg" + (mine ? " me" : "");
+            const meta = document.createElement("div");
+            meta.className = "meta";
+            const now = new Date().toLocaleTimeString();
+            meta.textContent = `[${now}] ${mine ? "Me" : "Server"}`;
+            const body = document.createElement("div");
+            body.className = "body";
+            body.textContent = (typeof obj === "string") ? obj : JSON.stringify(obj, null, 2);
+            li.appendChild(meta);
+            li.appendChild(body);
+            logBox.appendChild(li);
+            logBox.scrollTop = logBox.scrollHeight;
+        };
+
+        const parseHeartbeat = (txt) => {
+            // "10000/10000" → [10000, 10000]
+            try {
+                const [c2s, s2c] = txt.split("/").map(x => parseInt(x.trim(), 10));
+                return [isFinite(c2s) ? c2s : 10000, isFinite(s2c) ? s2c : 10000];
+            } catch (e) {
+                return [10000, 10000];
+            }
+        };
+
+        const info = (...a) => {
+            if ($("logLevel").value !== "silent") console.info(...a);
+        };
+        const debug = (...a) => {
+            if ($("logLevel").value === "debug") console.debug(...a);
+        };
+        const warn = (...a) => {
+            console.warn(...a);
+        };
+
+        // ===== 연결 =====
+        const connect = () => {
+            if (connected) return;
+            const endpoint = $("endpoint").value || "/ws-stomp";
+            const [clientHB, serverHB] = parseHeartbeat($("heartbeat").value);
+            maxRetries = Math.max(0, parseInt(($("retries").value || "10"), 10));
+
+            addLog(`연결 시도 → ${endpoint} (HB ${clientHB}/${serverHB})`);
+            // SockJS 생성 후, STOMP over SockJS
+            const socket = new SockJS(endpoint);
+            stompClient = Stomp.over(socket);
+
+            // 로깅 설정
+            if ($("logLevel").value === "debug") {
+                stompClient.debug = (str) => console.debug("[STOMP]", str);
+            } else {
+                stompClient.debug = null;
+            }
+
+            // 하트비트 설정
+            stompClient.heartbeat.outgoing = clientHB; // client → server
+            stompClient.heartbeat.incoming = serverHB; // server → client
+
+            stompClient.connect(
+                {}, // 헤더(토큰 등) 필요 시 여기에 추가
+                frame => {
+                    retryCount = 0;
+                    setConnState(true);
+                    addLog({event: "CONNECTED", frame: frame.headers});
+                    info("STOMP connected:", frame);
+                },
+                err => {
+                    setConnState(false);
+                    addLog({event: "ERROR", message: err});
+                    warn("STOMP error:", err);
+
+                    // 재연결 백오프
+                    if (retryCount < maxRetries) {
+                        const delay = Math.min(1000 * Math.pow(2, retryCount), 15000);
+                        retryCount++;
+                        addLog(`재연결 ${retryCount}/${maxRetries} (대기 ${delay}ms)`);
+                        setTimeout(connect, delay);
+                    } else {
+                        addLog("재연결 한도 도달. 수동으로 연결을 다시 시도하세요.");
+                    }
+                }
+            );
+        };
+
+        const disconnect = () => {
+            if (subscription) {
+                try {
+                    subscription.unsubscribe();
+                } catch (_) {
+                }
+                subscription = null;
+                setSubState(false);
+            }
+            if (stompClient && connected) {
+                stompClient.disconnect(() => {
+                    addLog("연결 해제 완료");
+                    setConnState(false);
+                });
+            } else {
+                setConnState(false);
+            }
+        };
+
+        // ===== 구독/해제 =====
+        const subscribeRoom = () => {
+            if (!connected) return addLog("먼저 연결하세요.");
+            const roomId = ($("roomId").value || "").trim();
+            if (!roomId) return addLog("roomId를 입력하세요.");
+
+            const dest = `/sub/chat/room/${roomId}`;
+            subDestination = dest;
+
+            if (subscription) {
+                try {
+                    subscription.unsubscribe();
+                } catch (_) {
+                }
+                subscription = null;
+            }
+
+            subscription = stompClient.subscribe(dest, (frame) => {
+                try {
+                    const payload = JSON.parse(frame.body);
+                    addLog(payload);
+                } catch (e) {
+                    addLog(frame.body);
+                }
+            });
+
+            setSubState(true);
+            addLog(`구독 시작 → ${dest}`);
+        };
+
+        const unsubscribeRoom = () => {
+            if (subscription) {
+                subscription.unsubscribe();
+                subscription = null;
+                setSubState(false);
+                addLog("구독 해제 완료");
+            }
+        };
+
+        // ===== 발행 =====
+        const sendMessage = (sample = false) => {
+            if (!connected) return addLog("먼저 연결하세요.");
+            const roomId = ($("roomId").value || "").trim();
+            if (!roomId) return addLog("roomId를 입력하세요.");
+
+            const sender = ($("sender").value || "anonymous").trim();
+            const message = sample ? `샘플 메시지 (ts=${Date.now()})` : ($("message").value || "").trim();
+            if (!message) return addLog("메시지를 입력하세요.");
+
+            const body = {roomId, sender, message};
+            stompClient.send(pubDestination, {}, JSON.stringify(body));
+            addLog(body, true);
+            if (!sample) $("message").value = "";
+        };
+
+        // ===== UI 이벤트 바인딩 =====
+        $("btnConnect").addEventListener("click", connect);
+        $("btnDisconnect").addEventListener("click", disconnect);
+        $("btnSubscribe").addEventListener("click", subscribeRoom);
+        $("btnUnsubscribe").addEventListener("click", unsubscribeRoom);
+        $("btnSend").addEventListener("click", () => sendMessage(false));
+        $("btnSendSample").addEventListener("click", () => sendMessage(true));
+        $("btnClear").addEventListener("click", () => (logBox.innerHTML = ""));
+
+        // 초기 상태
+        setConnState(false);
+        setSubState(false);
+    })();
+</script>
+</body>
+</html>
